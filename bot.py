@@ -204,7 +204,9 @@ def tick(dry_run: bool = False) -> int:
     state = load_state(state_path)
 
     account = http_json(f"{base}/v1/account", api_key=key)
-    equity = float(account["equity"])
+    equity = float(account.get("equity") or 0.0)
+    if not math.isfinite(equity) or equity <= 0:
+        raise RuntimeError(f"account equity unusable: {account.get('equity')!r}")
     positions = {}
     for item in http_json(f"{base}/v1/positions", api_key=key).get("items", []):
         positions[item["symbol"]] = item
@@ -248,6 +250,9 @@ def tick(dry_run: bool = False) -> int:
             "side": "buy" if delta > 0 else "sell",
             "type": "market",
             "time_in_force": "day",
+            # Regular session only: extended-hours prints are thinner and
+            # noisier, which is exactly what gamma=10 penalises.
+            "extended_hours": False,
         }
         if delta > 0:
             order["notional"] = f"{delta:.2f}"
